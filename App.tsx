@@ -1,21 +1,25 @@
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useRef } from 'react';
 import { ProjectSidebar } from './components/ProjectSidebar';
 import { PanelCard } from './components/PanelCard';
 import { ApiKeySelector } from './components/ApiKeySelector';
 import { INITIAL_PROJECT } from './constants';
 import { MangaProject, Page, Panel } from './types';
-import { Layers, Plus, ChevronLeft, ChevronRight, Save } from 'lucide-react';
+import { Layers, Plus, ChevronLeft, ChevronRight, Save, Upload } from 'lucide-react';
 
 const App = () => {
   const [project, setProject] = useState<MangaProject>(INITIAL_PROJECT);
   const [authorized, setAuthorized] = useState(false);
+  const fileInputRef = useRef<HTMLInputElement>(null);
 
   // Derived state helper for easy access to current structures
+  // We use fallbacks to ensure the app doesn't crash if state is temporarily inconsistent
   const currentChapterIndex = project.chapters.findIndex(c => c.id === project.activeChapterId);
-  const currentChapter = project.chapters[currentChapterIndex];
+  const safeChapterIndex = currentChapterIndex === -1 ? 0 : currentChapterIndex;
+  const currentChapter = project.chapters[safeChapterIndex] || INITIAL_PROJECT.chapters[0];
   
   const currentPageIndex = currentChapter.pages.findIndex(p => p.pageNumber === project.activePageNumber);
-  const currentPage = currentChapter.pages[currentPageIndex];
+  const safePageIndex = currentPageIndex === -1 ? 0 : currentPageIndex;
+  const currentPage = currentChapter.pages[safePageIndex] || currentChapter.pages[0];
 
   // Handlers for Page Manipulation
   const handlePanelUpdate = (updatedPanel: Panel) => {
@@ -58,13 +62,13 @@ const App = () => {
 
   const updateChapterPages = (pages: Page[]) => {
     const updatedChapters = [...project.chapters];
-    updatedChapters[currentChapterIndex] = { ...currentChapter, pages };
+    updatedChapters[safeChapterIndex] = { ...currentChapter, pages };
     setProject(prev => ({ ...prev, chapters: updatedChapters }));
   };
 
   const nextPage = () => {
-      if (currentPageIndex < currentChapter.pages.length - 1) {
-          setProject(prev => ({...prev, activePageNumber: currentChapter.pages[currentPageIndex + 1].pageNumber}));
+      if (safePageIndex < currentChapter.pages.length - 1) {
+          setProject(prev => ({...prev, activePageNumber: currentChapter.pages[safePageIndex + 1].pageNumber}));
       } else {
           // Add new page
           const newPageNum = currentChapter.pages.length + 1;
@@ -81,8 +85,8 @@ const App = () => {
   };
 
   const prevPage = () => {
-      if (currentPageIndex > 0) {
-        setProject(prev => ({...prev, activePageNumber: currentChapter.pages[currentPageIndex - 1].pageNumber}));
+      if (safePageIndex > 0) {
+        setProject(prev => ({...prev, activePageNumber: currentChapter.pages[safePageIndex - 1].pageNumber}));
       }
   };
 
@@ -90,10 +94,77 @@ const App = () => {
       const dataStr = "data:text/json;charset=utf-8," + encodeURIComponent(JSON.stringify(project, null, 2));
       const downloadAnchorNode = document.createElement('a');
       downloadAnchorNode.setAttribute("href",     dataStr);
-      downloadAnchorNode.setAttribute("download", project.metadata.title + ".json");
+      downloadAnchorNode.setAttribute("download", project.metadata.title.replace(/[^a-z0-9]/gi, '_').toLowerCase() + ".json");
       document.body.appendChild(downloadAnchorNode); // required for firefox
       downloadAnchorNode.click();
       downloadAnchorNode.remove();
+  };
+
+  const handleImportClick = () => {
+      fileInputRef.current?.click();
+  };
+
+  const handleFileImport = (event: React.ChangeEvent<HTMLInputElement>) => {
+      const file = event.target.files?.[0];
+      if (!file) return;
+
+      const reader = new FileReader();
+      reader.onload = (e) => {
+          try {
+              const content = e.target?.result as string;
+              const importedData = JSON.parse(content);
+              
+              // Basic sanitization and default filling
+              const safeProject: MangaProject = {
+                  ...INITIAL_PROJECT,
+                  ...importedData,
+                  metadata: {
+                      ...INITIAL_PROJECT.metadata,
+                      ...(importedData.metadata || {}),
+                      visualTone: {
+                          ...INITIAL_PROJECT.metadata.visualTone,
+                          ...(importedData.metadata?.visualTone || {})
+                      }
+                  },
+                  // Ensure arrays exist
+                  characters: Array.isArray(importedData.characters) ? importedData.characters : [],
+                  chapters: Array.isArray(importedData.chapters) ? importedData.chapters.map((c: any) => ({
+                      ...c,
+                      pages: Array.isArray(c.pages) ? c.pages.map((p: any) => ({
+                          ...p,
+                          panels: Array.isArray(p.panels) ? p.panels.map((pan: any) => ({
+                              // Apply defaults for potentially missing UI-specific fields
+                              aspectRatio: "1:1",
+                              camera: "medium",
+                              focus: "character",
+                              panelType: "action",
+                              visualDescription: "",
+                              ...pan
+                          })) : []
+                      })) : []
+                  })) : INITIAL_PROJECT.chapters
+              };
+
+              // Validate active pointers
+              if (!safeProject.chapters.find(c => c.id === safeProject.activeChapterId)) {
+                  safeProject.activeChapterId = safeProject.chapters[0]?.id || "chap-01";
+              }
+              const activeChap = safeProject.chapters.find(c => c.id === safeProject.activeChapterId);
+              if (activeChap) {
+                  if (!activeChap.pages.find(p => p.pageNumber === safeProject.activePageNumber)) {
+                      safeProject.activePageNumber = activeChap.pages[0]?.pageNumber || 1;
+                  }
+              }
+
+              setProject(safeProject);
+          } catch (err) {
+              console.error("Import failed:", err);
+              alert("Failed to import project file. Invalid JSON structure.");
+          }
+      };
+      reader.readAsText(file);
+      // Reset input
+      if (event.target) event.target.value = '';
   };
 
   return (
@@ -114,13 +185,13 @@ const App = () => {
           <div className="flex items-center gap-2">
             <button 
                 onClick={prevPage}
-                disabled={currentPageIndex === 0}
+                disabled={safePageIndex === 0}
                 className="p-2 text-zinc-400 hover:text-white disabled:opacity-30 disabled:hover:text-zinc-400"
             >
                 <ChevronLeft className="w-5 h-5" />
             </button>
             <span className="font-mono text-xs text-zinc-500 w-16 text-center">
-                {currentPageIndex + 1} / {currentChapter.pages.length}
+                {safePageIndex + 1} / {currentChapter.pages.length}
             </span>
             <button 
                  onClick={nextPage}
@@ -131,6 +202,22 @@ const App = () => {
 
             <div className="h-4 w-px bg-zinc-800 mx-2" />
             
+            <input 
+                type="file" 
+                ref={fileInputRef} 
+                className="hidden" 
+                accept=".json"
+                onChange={handleFileImport}
+            />
+            
+            <button 
+                onClick={handleImportClick}
+                className="flex items-center gap-2 text-xs font-semibold bg-zinc-800 hover:bg-zinc-700 px-3 py-1.5 rounded transition-colors"
+            >
+                <Upload className="w-4 h-4" />
+                Import
+            </button>
+
             <button 
                 onClick={exportJSON}
                 className="flex items-center gap-2 text-xs font-semibold bg-zinc-800 hover:bg-zinc-700 px-3 py-1.5 rounded transition-colors"
