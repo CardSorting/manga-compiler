@@ -8,7 +8,10 @@ export interface VisualTone {
 export interface Metadata {
   title: string;
   series?: string;
+  volume?: string;
   author: string;
+  genre?: string[];
+  targetAudience?: string;
   readingDirection: 'right-to-left' | 'left-to-right';
   visualTone: VisualTone;
   notes: string;
@@ -35,6 +38,7 @@ export interface PanelLayout {
 export interface PanelDialogue {
   type: 'spoken' | 'thought' | 'caption' | 'none';
   text: string;
+  tone?: string;
 }
 
 export interface Panel {

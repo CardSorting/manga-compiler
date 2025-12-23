@@ -1,6 +1,6 @@
 import React from 'react';
-import { MangaProject, Character } from '../types';
-import { Settings, Users, PenTool, BookOpen, Plus, X } from 'lucide-react';
+import { MangaProject, Character, Chapter } from '../types';
+import { Settings, Users, PenTool, BookOpen, Plus, X, Layers } from 'lucide-react';
 
 interface ProjectSidebarProps {
   project: MangaProject;
@@ -66,6 +66,38 @@ export const ProjectSidebar: React.FC<ProjectSidebarProps> = ({ project, setProj
       }));
   };
 
+  const addChapter = () => {
+      const newChapter: Chapter = {
+          id: `chap-${Date.now()}`,
+          title: "New Chapter",
+          pages: [
+            {
+                pageNumber: 1,
+                pageIntent: "Start",
+                layout: { panelCount: 1, composition: "grid" },
+                panels: []
+            }
+          ]
+      };
+      setProject(prev => ({
+          ...prev,
+          chapters: [...prev.chapters, newChapter],
+          activeChapterId: newChapter.id,
+          activePageNumber: 1
+      }));
+  };
+
+  const handleChapterSwitch = (chapterId: string) => {
+      setProject(prev => {
+          const chapter = prev.chapters.find(c => c.id === chapterId);
+          return {
+              ...prev,
+              activeChapterId: chapterId,
+              activePageNumber: chapter?.pages[0]?.pageNumber || 1
+          };
+      });
+  };
+
   return (
     <div className="w-80 border-r border-zinc-800 h-screen overflow-y-auto bg-zinc-950 flex flex-col">
       <div className="p-6 border-b border-zinc-800">
@@ -92,14 +124,49 @@ export const ProjectSidebar: React.FC<ProjectSidebarProps> = ({ project, setProj
                     />
                 </div>
                 <div>
-                    <label className="text-xs text-zinc-500 block mb-1">Genre</label>
+                    <label className="text-xs text-zinc-500 block mb-1">Author</label>
                     <input 
                         className="w-full bg-zinc-900 border border-zinc-800 rounded px-2 py-1.5 text-sm text-zinc-200 focus:border-purple-500 outline-none"
-                        placeholder="Cyberpunk, Noir..."
-                        value={project.metadata.notes} // Using notes as genre/description for brevity
+                        value={project.metadata.author}
+                        onChange={(e) => handleMetadataChange('author', e.target.value)}
+                    />
+                </div>
+                <div>
+                    <label className="text-xs text-zinc-500 block mb-1">Notes / Synopsis</label>
+                    <textarea 
+                        className="w-full bg-zinc-900 border border-zinc-800 rounded px-2 py-1.5 text-sm text-zinc-200 focus:border-purple-500 outline-none resize-none h-16"
+                        value={project.metadata.notes}
                         onChange={(e) => handleMetadataChange('notes', e.target.value)}
                     />
                 </div>
+            </div>
+        </section>
+
+        {/* Chapters */}
+        <section>
+            <div className="flex items-center justify-between text-zinc-400 mb-4">
+                <div className="flex items-center gap-2 text-xs font-mono uppercase tracking-wider">
+                    <Layers className="w-4 h-4" />
+                    Chapters
+                </div>
+                <button onClick={addChapter} className="text-zinc-500 hover:text-white transition-colors">
+                    <Plus className="w-4 h-4" />
+                </button>
+            </div>
+            
+            <div className="space-y-2 mb-2">
+                 {project.chapters.map(c => (
+                     <div 
+                        key={c.id}
+                        onClick={() => handleChapterSwitch(c.id)}
+                        className={`p-3 rounded border cursor-pointer transition-colors ${project.activeChapterId === c.id ? 'bg-purple-900/20 border-purple-500/50 text-purple-200' : 'bg-zinc-900 border-zinc-800 text-zinc-400 hover:bg-zinc-800'}`}
+                     >
+                        <div className="flex justify-between items-center">
+                            <span className="text-xs font-bold truncate max-w-[140px]">{c.title}</span>
+                            <span className="text-[9px] font-mono bg-black/30 text-zinc-500 px-1.5 py-0.5 rounded">{c.pages.length} Pgs</span>
+                        </div>
+                     </div>
+                 ))}
             </div>
         </section>
 
@@ -118,6 +185,7 @@ export const ProjectSidebar: React.FC<ProjectSidebarProps> = ({ project, setProj
                     <option value="clean">Linework: Clean</option>
                     <option value="rough">Linework: Rough</option>
                     <option value="expressive">Linework: Expressive</option>
+                    <option value="editorial">Linework: Editorial</option>
                 </select>
                 <select 
                     className="w-full bg-zinc-900 border border-zinc-800 rounded px-2 py-1.5 text-xs text-zinc-300 outline-none"
@@ -127,6 +195,7 @@ export const ProjectSidebar: React.FC<ProjectSidebarProps> = ({ project, setProj
                     <option value="screentone">Shading: Screentone</option>
                     <option value="high-contrast">Shading: High Contrast</option>
                     <option value="soft">Shading: Soft</option>
+                    <option value="painterly">Shading: Painterly</option>
                 </select>
                  <textarea
                     className="w-full bg-zinc-900 border border-zinc-800 rounded px-2 py-1.5 text-xs text-zinc-300 outline-none resize-none h-20"

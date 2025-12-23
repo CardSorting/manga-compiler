@@ -151,19 +151,64 @@ const App = () => {
       try {
           const importedData = JSON.parse(importText);
           
-          // Basic sanitization (abbreviated)
-          const safeProject = {
+          // Helper to normalize panels with defaults
+          const normalizePanels = (panels: any[]) => {
+              return panels.map((p: any) => ({
+                  ...p,
+                  colSpan: p.colSpan || 1,
+                  rowSpan: p.rowSpan || 1,
+                  aspectRatio: p.aspectRatio || "1:1",
+                  camera: p.camera || "medium",
+                  panelType: p.panelType || "action",
+                  dialogue: p.dialogue ? {
+                      type: p.dialogue.type || 'none',
+                      text: p.dialogue.text || '',
+                      tone: p.dialogue.tone
+                  } : undefined
+              }));
+          };
+
+          // Helper to normalize pages
+          const normalizePages = (pages: any[]) => {
+              return pages.map((p: any) => ({
+                  ...p,
+                  panels: normalizePanels(p.panels || [])
+              }));
+          };
+
+          // Helper to normalize chapters
+          const normalizeChapters = (chapters: any[]) => {
+              return chapters.map((c: any) => ({
+                  ...c,
+                  pages: normalizePages(c.pages || [])
+              }));
+          };
+
+          const importedChapters = normalizeChapters(importedData.chapters || []);
+          
+          if (!importedChapters.length) {
+              throw new Error("No chapters found in JSON");
+          }
+
+          const firstChapterId = importedChapters[0].id;
+          const firstPageNum = importedChapters[0].pages?.[0]?.pageNumber || 1;
+
+          const safeProject: MangaProject = {
               ...INITIAL_PROJECT,
               ...importedData,
-              metadata: { ...INITIAL_PROJECT.metadata, ...(importedData.metadata || {}) }
+              metadata: { ...INITIAL_PROJECT.metadata, ...(importedData.metadata || {}) },
+              chapters: importedChapters,
+              activeChapterId: firstChapterId,
+              activePageNumber: firstPageNum
           };
           
           setProject(safeProject);
           setShowImportModal(false);
           setImportText("");
           setSelectedPanelId(null);
-      } catch (err) {
-          setImportError("Invalid JSON structure.");
+      } catch (err: any) {
+          console.error(err);
+          setImportError(err.message || "Invalid JSON structure.");
       }
   };
 
