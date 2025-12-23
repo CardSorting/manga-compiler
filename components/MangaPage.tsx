@@ -1,6 +1,6 @@
 import React, { useState, useMemo } from 'react';
 import { Page, Panel } from '../types';
-import { Plus, Loader2, Sparkles, Layout, Eye, FileText } from 'lucide-react';
+import { Plus, Loader2, Sparkles, Layout, Eye, FileText, Download } from 'lucide-react';
 
 interface MangaPageProps {
   page: Page;
@@ -51,6 +51,17 @@ export const MangaPage: React.FC<MangaPageProps> = ({
     return bestFit.id;
   }, [page.panels, page.generatedAspectRatio]);
 
+  const handleDownload = () => {
+    if (page.fullPageImageUrl) {
+        const link = document.createElement('a');
+        link.href = page.fullPageImageUrl;
+        link.download = `manga-page-${page.pageNumber}-${Date.now()}.png`;
+        document.body.appendChild(link);
+        link.click();
+        document.body.removeChild(link);
+    }
+  };
+
   return (
     <div className="flex flex-col items-center py-8 px-4 bg-zinc-900/50 min-h-full overflow-y-auto">
         
@@ -72,14 +83,26 @@ export const MangaPage: React.FC<MangaPageProps> = ({
                 </button>
              </div>
 
-             <button
-                onClick={onGeneratePage}
-                disabled={isGenerating || page.panels.length === 0}
-                className="flex items-center gap-2 bg-gradient-to-r from-purple-600 to-indigo-600 hover:from-purple-500 hover:to-indigo-500 text-white px-4 py-1.5 rounded-full text-xs font-bold shadow-lg shadow-purple-900/20 disabled:opacity-50 disabled:cursor-not-allowed transition-all hover:scale-105 active:scale-95"
-             >
-                {isGenerating ? <Loader2 className="w-3 h-3 animate-spin" /> : <Sparkles className="w-3 h-3" />}
-                {isGenerating ? 'Rendering Page...' : 'Generate Page'}
-             </button>
+             <div className="flex items-center gap-2">
+                {hasFullPage && !isGenerating && (
+                    <button
+                        onClick={handleDownload}
+                        className="flex items-center justify-center w-8 h-8 rounded-full bg-zinc-800 border border-zinc-700 hover:bg-zinc-700 text-zinc-300 transition-colors"
+                        title="Download Page Image"
+                    >
+                        <Download className="w-4 h-4" />
+                    </button>
+                )}
+
+                <button
+                    onClick={onGeneratePage}
+                    disabled={isGenerating || page.panels.length === 0}
+                    className="flex items-center gap-2 bg-gradient-to-r from-purple-600 to-indigo-600 hover:from-purple-500 hover:to-indigo-500 text-white px-4 py-1.5 rounded-full text-xs font-bold shadow-lg shadow-purple-900/20 disabled:opacity-50 disabled:cursor-not-allowed transition-all hover:scale-105 active:scale-95"
+                >
+                    {isGenerating ? <Loader2 className="w-3 h-3 animate-spin" /> : <Sparkles className="w-3 h-3" />}
+                    {isGenerating ? 'Rendering Page...' : 'Generate Page'}
+                </button>
+             </div>
         </div>
 
         <div 

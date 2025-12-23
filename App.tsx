@@ -6,7 +6,7 @@ import { ApiKeySelector } from './components/ApiKeySelector';
 import { INITIAL_PROJECT } from './constants';
 import { MangaProject, Page, Panel } from './types';
 import { generateMangaPage } from './services/geminiService';
-import { ChevronLeft, ChevronRight, Save, Upload, X } from 'lucide-react';
+import { ChevronLeft, ChevronRight, Upload, X } from 'lucide-react';
 
 const App = () => {
   const [project, setProject] = useState<MangaProject>(INITIAL_PROJECT);
@@ -146,16 +146,6 @@ const App = () => {
       }
   };
 
-  const exportJSON = () => {
-      const dataStr = "data:text/json;charset=utf-8," + encodeURIComponent(JSON.stringify(project, null, 2));
-      const downloadAnchorNode = document.createElement('a');
-      downloadAnchorNode.setAttribute("href",     dataStr);
-      downloadAnchorNode.setAttribute("download", project.metadata.title.replace(/[^a-z0-9]/gi, '_').toLowerCase() + ".json");
-      document.body.appendChild(downloadAnchorNode); 
-      downloadAnchorNode.click();
-      downloadAnchorNode.remove();
-  };
-
   const handleImportSubmit = () => {
       setImportError(null);
       try {
@@ -247,7 +237,6 @@ const App = () => {
                 </button>
                 <div className="h-4 w-px bg-zinc-700 mx-2" />
                 <button onClick={() => setShowImportModal(true)} className="text-zinc-400 hover:text-white"><Upload className="w-4 h-4"/></button>
-                <button onClick={exportJSON} className="text-zinc-400 hover:text-white"><Save className="w-4 h-4"/></button>
             </div>
         </header>
 
