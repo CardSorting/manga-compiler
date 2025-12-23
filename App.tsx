@@ -1,18 +1,24 @@
-import React, { useState, useMemo, useRef } from 'react';
+import React, { useState, useRef } from 'react';
 import { ProjectSidebar } from './components/ProjectSidebar';
-import { PanelCard } from './components/PanelCard';
+import { PanelCard } from './components/PanelCard'; // This is now the editor
+import { MangaPage } from './components/MangaPage';
 import { ApiKeySelector } from './components/ApiKeySelector';
 import { INITIAL_PROJECT } from './constants';
 import { MangaProject, Page, Panel } from './types';
-import { Layers, Plus, ChevronLeft, ChevronRight, Save, Upload } from 'lucide-react';
+import { generateMangaPage } from './services/geminiService';
+import { ChevronLeft, ChevronRight, Save, Upload, X } from 'lucide-react';
 
 const App = () => {
   const [project, setProject] = useState<MangaProject>(INITIAL_PROJECT);
   const [authorized, setAuthorized] = useState(false);
-  const fileInputRef = useRef<HTMLInputElement>(null);
+  const [selectedPanelId, setSelectedPanelId] = useState<string | null>(null);
+  
+  // Import Modal State
+  const [showImportModal, setShowImportModal] = useState(false);
+  const [importText, setImportText] = useState("");
+  const [importError, setImportError] = useState<string | null>(null);
 
-  // Derived state helper for easy access to current structures
-  // We use fallbacks to ensure the app doesn't crash if state is temporarily inconsistent
+  // Derived state helpers
   const currentChapterIndex = project.chapters.findIndex(c => c.id === project.activeChapterId);
   const safeChapterIndex = currentChapterIndex === -1 ? 0 : currentChapterIndex;
   const currentChapter = project.chapters[safeChapterIndex] || INITIAL_PROJECT.chapters[0];
@@ -21,7 +27,9 @@ const App = () => {
   const safePageIndex = currentPageIndex === -1 ? 0 : currentPageIndex;
   const currentPage = currentChapter.pages[safePageIndex] || currentChapter.pages[0];
 
-  // Handlers for Page Manipulation
+  const activePanel = currentPage.panels.find(p => p.panelId === selectedPanelId);
+
+  // Handlers
   const handlePanelUpdate = (updatedPanel: Panel) => {
     const updatedPages = currentChapter.pages.map(p => {
       if (p.pageNumber !== currentPage.pageNumber) return p;
@@ -30,7 +38,6 @@ const App = () => {
         panels: p.panels.map(pan => pan.panelId === updatedPanel.panelId ? updatedPanel : pan)
       };
     });
-    
     updateChapterPages(updatedPages);
   };
 
@@ -41,7 +48,9 @@ const App = () => {
       visualDescription: "",
       camera: "medium",
       focus: "character",
-      aspectRatio: "1:1"
+      aspectRatio: "1:1",
+      colSpan: 1,
+      rowSpan: 1
     };
     
     const updatedPages = currentChapter.pages.map(p => {
@@ -50,6 +59,7 @@ const App = () => {
     });
     
     updateChapterPages(updatedPages);
+    setSelectedPanelId(newPanel.panelId);
   };
 
   const deletePanel = (panelId: string) => {
@@ -58,6 +68,7 @@ const App = () => {
         return { ...p, panels: p.panels.filter(pan => pan.panelId !== panelId) };
       });
       updateChapterPages(updatedPages);
+      if (selectedPanelId === panelId) setSelectedPanelId(null);
   };
 
   const updateChapterPages = (pages: Page[]) => {
@@ -66,11 +77,49 @@ const App = () => {
     setProject(prev => ({ ...prev, chapters: updatedChapters }));
   };
 
+  // Full Page Generation Handler
+  const handleGeneratePage = async () => {
+    // Set loading state
+    const loadingPages = currentChapter.pages.map(p => 
+        p.pageNumber === currentPage.pageNumber ? { ...p, isGeneratingFullPage: true } : p
+    );
+    updateChapterPages(loadingPages);
+
+    try {
+        const imageUrl = await generateMangaPage(
+            currentPage, 
+            project.metadata.visualTone, 
+            project.characters
+        );
+
+        if (imageUrl) {
+            const successPages = currentChapter.pages.map(p => 
+                p.pageNumber === currentPage.pageNumber ? { ...p, isGeneratingFullPage: false, fullPageImageUrl: imageUrl } : p
+            );
+            updateChapterPages(successPages);
+        } else {
+             // Handle empty response
+             const failPages = currentChapter.pages.map(p => 
+                p.pageNumber === currentPage.pageNumber ? { ...p, isGeneratingFullPage: false } : p
+            );
+            updateChapterPages(failPages);
+            alert("Failed to generate page image.");
+        }
+    } catch (e) {
+        console.error(e);
+        const failPages = currentChapter.pages.map(p => 
+            p.pageNumber === currentPage.pageNumber ? { ...p, isGeneratingFullPage: false } : p
+        );
+        updateChapterPages(failPages);
+        alert("Error during page generation.");
+    }
+  };
+
   const nextPage = () => {
       if (safePageIndex < currentChapter.pages.length - 1) {
           setProject(prev => ({...prev, activePageNumber: currentChapter.pages[safePageIndex + 1].pageNumber}));
+          setSelectedPanelId(null);
       } else {
-          // Add new page
           const newPageNum = currentChapter.pages.length + 1;
           const newPage: Page = {
               pageNumber: newPageNum,
@@ -81,12 +130,14 @@ const App = () => {
           const updatedPages = [...currentChapter.pages, newPage];
           updateChapterPages(updatedPages);
           setProject(prev => ({...prev, activePageNumber: newPageNum}));
+          setSelectedPanelId(null);
       }
   };
 
   const prevPage = () => {
       if (safePageIndex > 0) {
         setProject(prev => ({...prev, activePageNumber: currentChapter.pages[safePageIndex - 1].pageNumber}));
+        setSelectedPanelId(null);
       }
   };
 
@@ -95,181 +146,136 @@ const App = () => {
       const downloadAnchorNode = document.createElement('a');
       downloadAnchorNode.setAttribute("href",     dataStr);
       downloadAnchorNode.setAttribute("download", project.metadata.title.replace(/[^a-z0-9]/gi, '_').toLowerCase() + ".json");
-      document.body.appendChild(downloadAnchorNode); // required for firefox
+      document.body.appendChild(downloadAnchorNode); 
       downloadAnchorNode.click();
       downloadAnchorNode.remove();
   };
 
-  const handleImportClick = () => {
-      fileInputRef.current?.click();
-  };
-
-  const handleFileImport = (event: React.ChangeEvent<HTMLInputElement>) => {
-      const file = event.target.files?.[0];
-      if (!file) return;
-
-      const reader = new FileReader();
-      reader.onload = (e) => {
-          try {
-              const content = e.target?.result as string;
-              const importedData = JSON.parse(content);
-              
-              // Basic sanitization and default filling
-              const safeProject: MangaProject = {
-                  ...INITIAL_PROJECT,
-                  ...importedData,
-                  metadata: {
-                      ...INITIAL_PROJECT.metadata,
-                      ...(importedData.metadata || {}),
-                      visualTone: {
-                          ...INITIAL_PROJECT.metadata.visualTone,
-                          ...(importedData.metadata?.visualTone || {})
-                      }
-                  },
-                  // Ensure arrays exist
-                  characters: Array.isArray(importedData.characters) ? importedData.characters : [],
-                  chapters: Array.isArray(importedData.chapters) ? importedData.chapters.map((c: any) => ({
-                      ...c,
-                      pages: Array.isArray(c.pages) ? c.pages.map((p: any) => ({
-                          ...p,
-                          panels: Array.isArray(p.panels) ? p.panels.map((pan: any) => ({
-                              // Apply defaults for potentially missing UI-specific fields
-                              aspectRatio: "1:1",
-                              camera: "medium",
-                              focus: "character",
-                              panelType: "action",
-                              visualDescription: "",
-                              ...pan
-                          })) : []
-                      })) : []
-                  })) : INITIAL_PROJECT.chapters
-              };
-
-              // Validate active pointers
-              if (!safeProject.chapters.find(c => c.id === safeProject.activeChapterId)) {
-                  safeProject.activeChapterId = safeProject.chapters[0]?.id || "chap-01";
-              }
-              const activeChap = safeProject.chapters.find(c => c.id === safeProject.activeChapterId);
-              if (activeChap) {
-                  if (!activeChap.pages.find(p => p.pageNumber === safeProject.activePageNumber)) {
-                      safeProject.activePageNumber = activeChap.pages[0]?.pageNumber || 1;
-                  }
-              }
-
-              setProject(safeProject);
-          } catch (err) {
-              console.error("Import failed:", err);
-              alert("Failed to import project file. Invalid JSON structure.");
-          }
-      };
-      reader.readAsText(file);
-      // Reset input
-      if (event.target) event.target.value = '';
+  const handleImportSubmit = () => {
+      setImportError(null);
+      try {
+          const importedData = JSON.parse(importText);
+          
+          // Basic sanitization (abbreviated)
+          const safeProject = {
+              ...INITIAL_PROJECT,
+              ...importedData,
+              metadata: { ...INITIAL_PROJECT.metadata, ...(importedData.metadata || {}) }
+          };
+          
+          setProject(safeProject);
+          setShowImportModal(false);
+          setImportText("");
+          setSelectedPanelId(null);
+      } catch (err) {
+          setImportError("Invalid JSON structure.");
+      }
   };
 
   return (
     <div className="flex h-screen bg-black text-zinc-100 overflow-hidden">
       <ApiKeySelector onKeySelected={() => setAuthorized(true)} />
       
-      <ProjectSidebar project={project} setProject={setProject} />
-      
-      <main className="flex-1 flex flex-col h-full overflow-hidden relative">
-        {/* Top Bar */}
-        <header className="h-16 border-b border-zinc-800 flex items-center justify-between px-6 bg-zinc-950/50 backdrop-blur">
-          <div className="flex items-center gap-4">
-            <h2 className="font-mono text-sm text-zinc-400">
-               {currentChapter.title} <span className="text-zinc-600">/</span> Page {currentPage.pageNumber}
-            </h2>
-          </div>
-          
-          <div className="flex items-center gap-2">
-            <button 
-                onClick={prevPage}
-                disabled={safePageIndex === 0}
-                className="p-2 text-zinc-400 hover:text-white disabled:opacity-30 disabled:hover:text-zinc-400"
-            >
-                <ChevronLeft className="w-5 h-5" />
-            </button>
-            <span className="font-mono text-xs text-zinc-500 w-16 text-center">
-                {safePageIndex + 1} / {currentChapter.pages.length}
-            </span>
-            <button 
-                 onClick={nextPage}
-                 className="p-2 text-zinc-400 hover:text-white"
-            >
-                <ChevronRight className="w-5 h-5" />
-            </button>
-
-            <div className="h-4 w-px bg-zinc-800 mx-2" />
-            
-            <input 
-                type="file" 
-                ref={fileInputRef} 
-                className="hidden" 
-                accept=".json"
-                onChange={handleFileImport}
-            />
-            
-            <button 
-                onClick={handleImportClick}
-                className="flex items-center gap-2 text-xs font-semibold bg-zinc-800 hover:bg-zinc-700 px-3 py-1.5 rounded transition-colors"
-            >
-                <Upload className="w-4 h-4" />
-                Import
-            </button>
-
-            <button 
-                onClick={exportJSON}
-                className="flex items-center gap-2 text-xs font-semibold bg-zinc-800 hover:bg-zinc-700 px-3 py-1.5 rounded transition-colors"
-            >
-                <Save className="w-4 h-4" />
-                Export
-            </button>
-          </div>
-        </header>
-
-        {/* Content Area */}
-        <div className="flex-1 overflow-y-auto p-6 md:p-12 scroll-smooth">
-          <div className="max-w-5xl mx-auto space-y-8 pb-20">
-            {currentPage.panels.length === 0 ? (
-                <div className="text-center py-20 border-2 border-dashed border-zinc-800 rounded-lg">
-                    <Layers className="w-12 h-12 text-zinc-700 mx-auto mb-4" />
-                    <h3 className="text-zinc-400 font-medium">No panels on this page</h3>
-                    <p className="text-zinc-600 text-sm mt-2 mb-6">Start composing your page layout.</p>
-                    <button 
-                        onClick={addPanel}
-                        className="bg-purple-600 hover:bg-purple-500 text-white px-6 py-2 rounded-full font-semibold transition-all"
-                    >
-                        Create First Panel
+      {/* Import Modal */}
+      {showImportModal && (
+        <div className="fixed inset-0 z-[60] flex items-center justify-center bg-black/80 backdrop-blur-sm p-4">
+            <div className="bg-zinc-900 border border-zinc-700 rounded-lg shadow-2xl w-full max-w-2xl flex flex-col h-[80vh] md:h-[600px]">
+                <div className="p-4 border-b border-zinc-800 flex justify-between items-center">
+                    <h3 className="font-bold text-white flex items-center gap-2">
+                        <Upload className="w-4 h-4" /> Import Project JSON
+                    </h3>
+                    <button onClick={() => setShowImportModal(false)} className="text-zinc-500 hover:text-white transition-colors">
+                        <X className="w-5 h-5"/>
                     </button>
                 </div>
-            ) : (
-                currentPage.panels.map((panel, idx) => (
-                    <PanelCard 
-                        key={panel.panelId}
-                        index={idx}
-                        panel={panel}
-                        visualTone={project.metadata.visualTone}
-                        characters={project.characters}
-                        onUpdate={handlePanelUpdate}
-                        onDelete={() => deletePanel(panel.panelId)}
-                    />
-                ))
-            )}
-
-            {/* Add Panel Button at bottom */}
-            {currentPage.panels.length > 0 && (
-                <button 
-                    onClick={addPanel}
-                    className="w-full py-4 border-2 border-dashed border-zinc-800 hover:border-zinc-700 hover:bg-zinc-900 rounded-lg flex items-center justify-center gap-2 text-zinc-500 hover:text-zinc-300 transition-all group"
-                >
-                    <Plus className="w-5 h-5 group-hover:scale-110 transition-transform" />
-                    Add Panel to Page {currentPage.pageNumber}
-                </button>
-            )}
-          </div>
+                <div className="p-4 flex-1 overflow-hidden flex flex-col">
+                     <p className="text-sm text-zinc-400 mb-2">Paste JSON below:</p>
+                     <textarea 
+                        className="flex-1 w-full bg-zinc-950 border border-zinc-800 rounded p-4 font-mono text-xs text-zinc-300 focus:border-purple-500 outline-none resize-none"
+                        value={importText}
+                        onChange={(e) => setImportText(e.target.value)}
+                        placeholder='{ ... }'
+                        spellCheck={false}
+                     />
+                     {importError && (
+                         <div className="text-red-400 text-xs mt-2 font-mono bg-red-900/20 p-2 rounded border border-red-900/50">
+                             {importError}
+                         </div>
+                     )}
+                </div>
+                <div className="p-4 border-t border-zinc-800 flex justify-end gap-2 bg-zinc-900/50">
+                    <button onClick={() => setShowImportModal(false)} className="px-4 py-2 text-zinc-400 hover:text-white text-sm">Cancel</button>
+                    <button onClick={handleImportSubmit} className="px-4 py-2 bg-purple-600 text-white rounded text-sm font-semibold">Import</button>
+                </div>
+            </div>
         </div>
+      )}
+
+      {/* Left Sidebar */}
+      <ProjectSidebar project={project} setProject={setProject} />
+      
+      {/* Center Canvas Area */}
+      <main className="flex-1 flex flex-col h-full overflow-hidden relative bg-zinc-950">
+        <header className="h-14 shrink-0 border-b border-zinc-800 flex items-center justify-between px-6 bg-zinc-900">
+            <div className="flex items-center gap-4">
+                <span className="font-mono text-xs text-zinc-500 uppercase tracking-wider">
+                    {currentChapter.title} / P.{currentPage.pageNumber}
+                </span>
+            </div>
+            
+            <div className="flex items-center gap-2">
+                <button 
+                    onClick={prevPage}
+                    disabled={safePageIndex === 0}
+                    className="p-1.5 rounded hover:bg-zinc-800 text-zinc-400 disabled:opacity-30"
+                >
+                    <ChevronLeft className="w-5 h-5" />
+                </button>
+                <span className="font-mono text-xs text-zinc-400 w-12 text-center">
+                    {safePageIndex + 1}/{currentChapter.pages.length}
+                </span>
+                <button 
+                    onClick={nextPage}
+                    className="p-1.5 rounded hover:bg-zinc-800 text-zinc-400"
+                >
+                    <ChevronRight className="w-5 h-5" />
+                </button>
+                <div className="h-4 w-px bg-zinc-700 mx-2" />
+                <button onClick={() => setShowImportModal(true)} className="text-zinc-400 hover:text-white"><Upload className="w-4 h-4"/></button>
+                <button onClick={exportJSON} className="text-zinc-400 hover:text-white"><Save className="w-4 h-4"/></button>
+            </div>
+        </header>
+
+        <MangaPage 
+            page={currentPage} 
+            selectedPanelId={selectedPanelId}
+            onSelectPanel={setSelectedPanelId}
+            onAddPanel={addPanel}
+            onGeneratePage={handleGeneratePage}
+        />
       </main>
+
+      {/* Right Sidebar Inspector */}
+      <div className="w-80 border-l border-zinc-800 bg-zinc-950 h-full overflow-hidden flex flex-col">
+          {activePanel ? (
+              <PanelCard 
+                  panel={activePanel}
+                  index={currentPage.panels.findIndex(p => p.panelId === activePanel.panelId)}
+                  visualTone={project.metadata.visualTone}
+                  characters={project.characters}
+                  onUpdate={handlePanelUpdate}
+                  onDelete={() => deletePanel(activePanel.panelId)}
+              />
+          ) : (
+              <div className="flex-1 flex flex-col items-center justify-center text-zinc-600 p-6 text-center">
+                  <div className="w-12 h-12 rounded-full bg-zinc-900 flex items-center justify-center mb-4">
+                      <Upload className="w-6 h-6 rotate-180" /> {/* Just using an icon */}
+                  </div>
+                  <p className="text-sm font-medium text-zinc-500">No Panel Selected</p>
+                  <p className="text-xs text-zinc-700 mt-2">Select a panel on the canvas to edit properties, layout, or generate images.</p>
+              </div>
+          )}
+      </div>
     </div>
   );
 };

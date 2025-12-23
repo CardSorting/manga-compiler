@@ -34,6 +34,8 @@ export const INITIAL_PROJECT: MangaProject = {
               camera: "wide",
               focus: "environment",
               aspectRatio: "16:9",
+              colSpan: 2,
+              rowSpan: 1,
               dialogue: {
                 type: "caption",
                 text: "The year is 20XX."

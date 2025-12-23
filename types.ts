@@ -45,6 +45,10 @@ export interface Panel {
   focus: 'character' | 'object' | 'environment' | 'absence';
   dialogue?: PanelDialogue;
   
+  // Layout Properties
+  colSpan: 1 | 2; // Assuming a 2-column grid base
+  rowSpan: 1 | 2 | 3;
+  
   // App specific state for generated content
   generatedImageUrl?: string;
   isGenerating?: boolean;
@@ -56,6 +60,10 @@ export interface Page {
   pageIntent: string;
   layout: PanelLayout;
   panels: Panel[];
+  
+  // Full Page Generation State
+  fullPageImageUrl?: string;
+  isGeneratingFullPage?: boolean;
 }
 
 export interface Chapter {
