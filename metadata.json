@@ -1,0 +1,5 @@
+{
+  "name": "MangaForge AI",
+  "description": "A professional-grade manga creation tool using Gemini 3 Pro Image Preview to visualize panels based on structured narrative constraints.",
+  "requestFramePermissions": []
+}
