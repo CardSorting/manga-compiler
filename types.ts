@@ -49,9 +49,7 @@ export interface Panel {
   colSpan: 1 | 2; // Assuming a 2-column grid base
   rowSpan: 1 | 2 | 3;
   
-  // App specific state for generated content
-  generatedImageUrl?: string;
-  isGenerating?: boolean;
+  // Layout Aspect Ratio hint (for the model context)
   aspectRatio: "1:1" | "3:4" | "4:3" | "9:16" | "16:9";
 }
 
@@ -63,6 +61,7 @@ export interface Page {
   
   // Full Page Generation State
   fullPageImageUrl?: string;
+  generatedAspectRatio?: string;
   isGeneratingFullPage?: boolean;
 }
 

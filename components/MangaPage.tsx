@@ -1,6 +1,6 @@
-import React, { useState } from 'react';
+import React, { useState, useMemo } from 'react';
 import { Page, Panel } from '../types';
-import { Plus, Image as ImageIcon, Loader2, Sparkles, Layout, Eye } from 'lucide-react';
+import { Plus, Loader2, Sparkles, Layout, Eye, FileText } from 'lucide-react';
 
 interface MangaPageProps {
   page: Page;
@@ -17,11 +17,39 @@ export const MangaPage: React.FC<MangaPageProps> = ({
   onAddPanel,
   onGeneratePage
 }) => {
-  const [viewMode, setViewMode] = useState<'grid' | 'full'>('grid');
+  const [viewMode, setViewMode] = useState<'storyboard' | 'preview'>('storyboard');
 
-  // If we have a full page image, default to showing it unless user explicitly wants grid
   const hasFullPage = !!page.fullPageImageUrl;
   const isGenerating = page.isGeneratingFullPage;
+
+  // Auto-switch to preview if generation completes and we are waiting
+  React.useEffect(() => {
+    if (hasFullPage && !isGenerating) {
+        setViewMode('preview');
+    }
+  }, [hasFullPage, isGenerating]);
+
+  // Calculate Aspect Ratio string for CSS
+  const aspectRatioStyle = useMemo(() => {
+    if (page.generatedAspectRatio) {
+        return page.generatedAspectRatio.replace(':', ' / ');
+    }
+    const totalUnits = page.panels.reduce((acc, p) => acc + (p.colSpan * p.rowSpan), 0);
+    const estimatedHeight = Math.max(totalUnits / 2, 2); 
+    const ratioVal = 2 / estimatedHeight; 
+    
+    const supportedRatios = [
+        { id: "16 / 9", val: 1.77 },
+        { id: "4 / 3", val: 1.33 },
+        { id: "1 / 1", val: 1.0 },
+        { id: "3 / 4", val: 0.75 },
+        { id: "9 / 16", val: 0.56 }
+    ];
+    const bestFit = supportedRatios.reduce((prev, curr) => 
+        Math.abs(curr.val - ratioVal) < Math.abs(prev.val - ratioVal) ? curr : prev
+    );
+    return bestFit.id;
+  }, [page.panels, page.generatedAspectRatio]);
 
   return (
     <div className="flex flex-col items-center py-8 px-4 bg-zinc-900/50 min-h-full overflow-y-auto">
@@ -30,17 +58,17 @@ export const MangaPage: React.FC<MangaPageProps> = ({
         <div className="w-full max-w-[600px] flex justify-between items-center mb-4">
              <div className="flex bg-zinc-900 rounded-lg p-1 border border-zinc-800">
                 <button
-                    onClick={() => setViewMode('grid')}
-                    className={`flex items-center gap-2 px-3 py-1.5 rounded text-xs font-medium transition-all ${viewMode === 'grid' ? 'bg-zinc-700 text-white' : 'text-zinc-500 hover:text-zinc-300'}`}
+                    onClick={() => setViewMode('storyboard')}
+                    className={`flex items-center gap-2 px-3 py-1.5 rounded text-xs font-medium transition-all ${viewMode === 'storyboard' ? 'bg-zinc-700 text-white' : 'text-zinc-500 hover:text-zinc-300'}`}
                 >
-                    <Layout className="w-3 h-3" /> Layout
+                    <Layout className="w-3 h-3" /> Storyboard
                 </button>
                 <button
-                    onClick={() => setViewMode('full')}
+                    onClick={() => setViewMode('preview')}
                     disabled={!hasFullPage && !isGenerating}
-                    className={`flex items-center gap-2 px-3 py-1.5 rounded text-xs font-medium transition-all ${viewMode === 'full' ? 'bg-zinc-700 text-white' : 'text-zinc-500 hover:text-zinc-300 disabled:opacity-30'}`}
+                    className={`flex items-center gap-2 px-3 py-1.5 rounded text-xs font-medium transition-all ${viewMode === 'preview' ? 'bg-zinc-700 text-white' : 'text-zinc-500 hover:text-zinc-300 disabled:opacity-30'}`}
                 >
-                    <Eye className="w-3 h-3" /> Preview
+                    <Eye className="w-3 h-3" /> Render
                 </button>
              </div>
 
@@ -50,22 +78,22 @@ export const MangaPage: React.FC<MangaPageProps> = ({
                 className="flex items-center gap-2 bg-gradient-to-r from-purple-600 to-indigo-600 hover:from-purple-500 hover:to-indigo-500 text-white px-4 py-1.5 rounded-full text-xs font-bold shadow-lg shadow-purple-900/20 disabled:opacity-50 disabled:cursor-not-allowed transition-all hover:scale-105 active:scale-95"
              >
                 {isGenerating ? <Loader2 className="w-3 h-3 animate-spin" /> : <Sparkles className="w-3 h-3" />}
-                {isGenerating ? 'Assembling Page...' : 'Generate Full Page'}
+                {isGenerating ? 'Rendering Page...' : 'Generate Page'}
              </button>
         </div>
 
         <div 
-            className="bg-white text-black shadow-2xl relative transition-transform duration-300"
+            className="bg-white text-black shadow-2xl relative transition-all duration-500 ease-in-out"
             style={{
                 width: '100%',
                 maxWidth: '600px',
-                aspectRatio: '3 / 4', // Standard manga page ratio (closer to B4/A4)
-                padding: viewMode === 'full' ? 0 : '2rem',
+                aspectRatio: aspectRatioStyle, 
+                padding: viewMode === 'preview' ? 0 : '2rem',
                 backgroundColor: 'white'
             }}
         >
-            {/* View Mode: FULL GENERATED IMAGE */}
-            {viewMode === 'full' && (hasFullPage || isGenerating) && (
+            {/* View Mode: PREVIEW (Rendered Image) */}
+            {viewMode === 'preview' && (
                  <div className="absolute inset-0 w-full h-full">
                      {hasFullPage && (
                          <img 
@@ -75,8 +103,7 @@ export const MangaPage: React.FC<MangaPageProps> = ({
                          />
                      )}
                      
-                     {/* Overlay Text Bubbles on top of the generated image */}
-                     {/* We use the same grid structure but invisible panels to position text correctly */}
+                     {/* Overlay Text Bubbles */}
                      <div className="absolute inset-0 p-[2rem] grid grid-cols-2 gap-3 content-start auto-rows-min pointer-events-none">
                         {page.panels.map((panel) => (
                              <div 
@@ -103,22 +130,22 @@ export const MangaPage: React.FC<MangaPageProps> = ({
                      {isGenerating && (
                          <div className="absolute inset-0 bg-black/50 backdrop-blur-sm flex flex-col items-center justify-center text-white z-50">
                              <Loader2 className="w-8 h-8 animate-spin mb-2" />
-                             <span className="text-sm font-mono animate-pulse">Consulting the artist...</span>
+                             <span className="text-sm font-mono animate-pulse">Generative Model Processing...</span>
                          </div>
                      )}
                  </div>
             )}
 
-            {/* View Mode: GRID EDITOR */}
+            {/* View Mode: STORYBOARD (Wireframes) */}
             <div 
-                className={`grid grid-cols-2 gap-3 w-full h-full content-start auto-rows-min ${viewMode === 'full' ? 'hidden' : ''}`}
+                className={`grid grid-cols-2 gap-3 w-full h-full content-start auto-rows-min ${viewMode === 'preview' ? 'hidden' : ''}`}
             >
                 {page.panels.map((panel, idx) => (
                     <div 
                         key={panel.panelId}
                         onClick={() => onSelectPanel(panel.panelId)}
                         className={`
-                            relative border-2 transition-all cursor-pointer group overflow-hidden bg-gray-50
+                            relative border-2 transition-all cursor-pointer group overflow-hidden bg-gray-50 flex flex-col p-3
                             ${selectedPanelId === panel.panelId ? 'border-purple-600 ring-2 ring-purple-600/20 z-10' : 'border-black hover:border-gray-600'}
                         `}
                         style={{
@@ -127,40 +154,42 @@ export const MangaPage: React.FC<MangaPageProps> = ({
                             minHeight: '150px'
                         }}
                     >
-                        {panel.generatedImageUrl ? (
-                            <img 
-                                src={panel.generatedImageUrl} 
-                                alt={panel.visualDescription}
-                                className="w-full h-full object-cover"
-                            />
-                        ) : (
-                            <div className="w-full h-full flex flex-col items-center justify-center p-4 text-gray-400 gap-2">
-                                {panel.isGenerating ? (
-                                    <Loader2 className="w-6 h-6 animate-spin text-purple-600" />
-                                ) : (
-                                    <>
-                                        <ImageIcon className="w-6 h-6" />
-                                        <span className="text-[10px] font-mono text-center uppercase leading-tight">
-                                            Panel {idx + 1}<br/>
-                                            {panel.panelType}
-                                        </span>
-                                    </>
-                                )}
-                            </div>
-                        )}
+                        <div className="flex justify-between items-start mb-2">
+                            <span className="text-[10px] font-mono font-bold uppercase bg-black text-white px-1.5 py-0.5">
+                                Panel {idx + 1}
+                            </span>
+                            <span className="text-[9px] font-mono text-gray-500 uppercase">
+                                {panel.camera} • {panel.panelType}
+                            </span>
+                        </div>
+                        
+                        <div className="flex-1 overflow-hidden relative">
+                            {panel.visualDescription ? (
+                                <p className="text-[10px] text-gray-800 leading-snug font-serif italic">
+                                    "{panel.visualDescription}"
+                                </p>
+                            ) : (
+                                <div className="flex flex-col items-center justify-center h-full text-gray-300">
+                                    <FileText className="w-6 h-6 mb-1" />
+                                    <span className="text-[9px]">Empty Description</span>
+                                </div>
+                            )}
+                        </div>
 
-                        {/* Dialogue Overlay Preview */}
+                        {/* Dialogue Preview in Wireframe */}
                         {panel.dialogue && panel.dialogue.text && panel.dialogue.type !== 'none' && (
                             <div className={`
-                                absolute z-20 bg-white border border-black p-2 text-[10px] font-medium leading-tight text-center shadow-sm max-w-[80%]
-                                ${panel.dialogue.type === 'caption' ? 'bottom-0 left-0 right-0 border-x-0 border-b-0 bg-white/90 rounded-none text-left px-2' : 'rounded-[50%] top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2'}
+                                mt-2 border border-gray-300 bg-white p-1.5 text-[9px] text-gray-600 leading-tight
+                                ${panel.dialogue.type === 'thought' ? 'border-dashed' : ''}
+                                ${panel.dialogue.type === 'caption' ? 'bg-gray-100 border-none' : ''}
                             `}>
+                                <span className="font-bold text-[8px] uppercase text-gray-400 block mb-0.5">{panel.dialogue.type}</span>
                                 {panel.dialogue.text}
                             </div>
                         )}
                         
                         {/* Selection Indicator Overlay */}
-                        <div className={`absolute inset-0 bg-purple-500/10 pointer-events-none transition-opacity ${selectedPanelId === panel.panelId ? 'opacity-100' : 'opacity-0'}`} />
+                        <div className={`absolute inset-0 bg-purple-500/5 pointer-events-none transition-opacity ${selectedPanelId === panel.panelId ? 'opacity-100' : 'opacity-0'}`} />
                     </div>
                 ))}
 
@@ -180,7 +209,7 @@ export const MangaPage: React.FC<MangaPageProps> = ({
             </div>
         </div>
         <div className="mt-4 text-xs text-zinc-500 font-mono">
-             {viewMode === 'grid' ? `Canvas Editor • ${page.panels.length} Panels` : 'Full Page Preview (Gemini 3 Pro)'}
+             {viewMode === 'storyboard' ? `Storyboard Editor • ${page.panels.length} Panels` : `Full Page Preview (${aspectRatioStyle.replace(' / ', ':')})`}
         </div>
     </div>
   );

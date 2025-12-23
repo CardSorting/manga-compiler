@@ -86,15 +86,20 @@ const App = () => {
     updateChapterPages(loadingPages);
 
     try {
-        const imageUrl = await generateMangaPage(
+        const result = await generateMangaPage(
             currentPage, 
             project.metadata.visualTone, 
             project.characters
         );
 
-        if (imageUrl) {
+        if (result) {
             const successPages = currentChapter.pages.map(p => 
-                p.pageNumber === currentPage.pageNumber ? { ...p, isGeneratingFullPage: false, fullPageImageUrl: imageUrl } : p
+                p.pageNumber === currentPage.pageNumber ? { 
+                    ...p, 
+                    isGeneratingFullPage: false, 
+                    fullPageImageUrl: result.imageUrl,
+                    generatedAspectRatio: result.aspectRatio 
+                } : p
             );
             updateChapterPages(successPages);
         } else {
