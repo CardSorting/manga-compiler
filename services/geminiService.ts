@@ -33,7 +33,8 @@ export const generateMangaPage = async (
 ): Promise<{ imageUrl: string; aspectRatio: string } | null> => {
   try {
     const ai = new GoogleGenAI({ apiKey: process.env.API_KEY });
-    const placements = page.pageAssembly.layout.placements;
+    // Safely access placements
+    const placements = page.pageAssembly?.layout?.placements || [];
     const targetAspectRatio = calculateBestPageRatio(placements);
 
     // Context Construction

@@ -28,7 +28,8 @@ const App = () => {
   const currentPage = currentChapter.pages[safePageIndex] || currentChapter.pages[0];
 
   const activePanel = currentPage.panels.find(p => p.panelId === selectedPanelId);
-  const activePlacement = currentPage.pageAssembly.layout.placements.find(p => p.panelId === selectedPanelId);
+  // Defensive access to placements
+  const activePlacement = currentPage.pageAssembly?.layout?.placements?.find(p => p.panelId === selectedPanelId);
 
   // Handlers
   const handlePanelUpdate = (updatedPanel: Panel) => {
@@ -46,13 +47,18 @@ const App = () => {
     if (!selectedPanelId) return;
     const updatedPages = currentChapter.pages.map(p => {
       if (p.pageNumber !== currentPage.pageNumber) return p;
+      
+      const currentAssembly = p.pageAssembly || { layout: { placements: [] } };
+      const currentLayout = currentAssembly.layout || { placements: [] };
+      const currentPlacements = currentLayout.placements || [];
+
       return {
         ...p,
         pageAssembly: {
-            ...p.pageAssembly,
+            ...currentAssembly,
             layout: {
-                ...p.pageAssembly.layout,
-                placements: p.pageAssembly.layout.placements.map(pl => 
+                ...currentLayout,
+                placements: currentPlacements.map(pl => 
                     pl.panelId === selectedPanelId ? { ...pl, w, h } : pl
                 )
             }
@@ -85,15 +91,19 @@ const App = () => {
     
     const updatedPages = currentChapter.pages.map(p => {
       if (p.pageNumber !== currentPage.pageNumber) return p;
+      
+      const currentAssembly = p.pageAssembly || { readingOrder: [], layout: { placements: [] } };
+      const currentLayout = currentAssembly.layout || { placements: [] };
+
       return { 
           ...p, 
           panels: [...p.panels, newPanel],
           pageAssembly: {
-              ...p.pageAssembly,
-              readingOrder: [...p.pageAssembly.readingOrder, newId],
+              ...currentAssembly,
+              readingOrder: [...(currentAssembly.readingOrder || []), newId],
               layout: {
-                  ...p.pageAssembly.layout,
-                  placements: [...p.pageAssembly.layout.placements, newPlacement]
+                  ...currentLayout,
+                  placements: [...(currentLayout.placements || []), newPlacement]
               }
           }
       };
@@ -106,15 +116,19 @@ const App = () => {
   const deletePanel = (panelId: string) => {
     const updatedPages = currentChapter.pages.map(p => {
         if (p.pageNumber !== currentPage.pageNumber) return p;
+        
+        const currentAssembly = p.pageAssembly || { readingOrder: [], layout: { placements: [] } };
+        const currentLayout = currentAssembly.layout || { placements: [] };
+
         return { 
             ...p, 
             panels: p.panels.filter(pan => pan.panelId !== panelId),
             pageAssembly: {
-                ...p.pageAssembly,
-                readingOrder: p.pageAssembly.readingOrder.filter(id => id !== panelId),
+                ...currentAssembly,
+                readingOrder: (currentAssembly.readingOrder || []).filter(id => id !== panelId),
                 layout: {
-                    ...p.pageAssembly.layout,
-                    placements: p.pageAssembly.layout.placements.filter(pl => pl.panelId !== panelId)
+                    ...currentLayout,
+                    placements: (currentLayout.placements || []).filter(pl => pl.panelId !== panelId)
                 }
             }
         };
@@ -208,31 +222,45 @@ const App = () => {
       try {
           const importedData = JSON.parse(importText);
           
-          // Basic normalization to ensure structure exists
+          // Robust normalization to ensure PageAssembly structure always exists
           const safeProject: MangaProject = {
               ...INITIAL_PROJECT,
               ...importedData,
               metadata: { ...INITIAL_PROJECT.metadata, ...(importedData.metadata || {}) },
               chapters: (importedData.chapters || []).map((c: any) => ({
                   ...c,
-                  pages: (c.pages || []).map((p: any) => ({
-                      ...p,
-                      // Ensure assembly exists if importing old format
-                      pageAssembly: p.pageAssembly || {
+                  pages: (c.pages || []).map((p: any) => {
+                      const panels = p.panels || [];
+                      // Create a default assembly based on panel data if missing
+                      const defaultAssembly = {
                           mode: 'merge',
                           canvas: { aspectRatio: 'B5_manga', bleed: '3mm' },
-                          readingOrder: p.panels.map((pan: any) => pan.panelId),
+                          readingOrder: panels.map((pan: any) => pan.panelId),
                           layout: {
                               grid: { columns: 2, rows: 3, flow: 'RTL' },
-                              placements: p.panels.map((pan: any) => ({
+                              placements: panels.map((pan: any) => ({
                                   panelId: pan.panelId,
                                   w: pan.colSpan || 1,
                                   h: pan.rowSpan || 1,
                                   x: 1, y: 1
                               }))
                           }
-                      }
-                  }))
+                      };
+
+                      return {
+                          ...p,
+                          // Deep merge to ensure layout structure exists even if empty object passed
+                          pageAssembly: {
+                              ...defaultAssembly,
+                              ...(p.pageAssembly || {}),
+                              layout: {
+                                  ...defaultAssembly.layout,
+                                  ...(p.pageAssembly?.layout || {}),
+                                  placements: p.pageAssembly?.layout?.placements || defaultAssembly.layout.placements
+                              }
+                          }
+                      };
+                  })
               }))
           };
 

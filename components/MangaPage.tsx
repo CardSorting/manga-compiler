@@ -21,7 +21,8 @@ export const MangaPage: React.FC<MangaPageProps> = ({
 
   const hasFullPage = !!page.fullPageImageUrl;
   const isGenerating = page.isGeneratingFullPage;
-  const placements = page.pageAssembly.layout.placements;
+  // Safely access placements
+  const placements = page.pageAssembly?.layout?.placements || [];
 
   // Auto-switch to preview if generation completes
   React.useEffect(() => {
