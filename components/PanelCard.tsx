@@ -1,20 +1,24 @@
 import React from 'react';
-import { Panel, VisualTone, Character } from '../types';
-import { Trash2, LayoutGrid, Type, FileText } from 'lucide-react';
+import { Panel, VisualTone, Character, Placement } from '../types';
+import { Trash2, LayoutGrid, Type, FileText, Camera, Zap, Brain } from 'lucide-react';
 
 interface PanelEditorProps {
   panel: Panel;
+  placement?: Placement;
   index: number;
   visualTone: VisualTone;
   characters: Character[];
   onUpdate: (updatedPanel: Panel) => void;
+  onUpdatePlacement: (w: number, h: number) => void;
   onDelete: () => void;
 }
 
 export const PanelCard: React.FC<PanelEditorProps> = ({ 
   panel, 
+  placement = { x: 0, y: 0, w: 1, h: 1, panelId: '' },
   index, 
   onUpdate,
+  onUpdatePlacement,
   onDelete
 }) => {
 
@@ -23,7 +27,11 @@ export const PanelCard: React.FC<PanelEditorProps> = ({
   };
   
   const handleDialogueChange = (field: string, value: any) => {
-      onUpdate({ ...panel, dialogue: { ...panel.dialogue, [field]: value } as any });
+      onUpdate({ ...panel, dialogue: { ...panel.dialogue, [field]: value } });
+  };
+  
+  const handleSymbolicChange = (field: string, value: any) => {
+      onUpdate({ ...panel, symbolicLayer: { ...panel.symbolicLayer, [field]: value } });
   };
 
   return (
@@ -66,12 +74,12 @@ export const PanelCard: React.FC<PanelEditorProps> = ({
                     >
                         <option value="action">Action</option>
                         <option value="reaction">Reaction</option>
-                        <option value="establishing">Establishing</option>
-                        <option value="detail">Detail</option>
+                        <option value="environmental">Environmental</option>
+                        <option value="silent">Silent</option>
                     </select>
                 </div>
                 <div>
-                     <label className="text-[10px] text-zinc-500 uppercase block mb-1">Camera</label>
+                     <label className="text-[10px] text-zinc-500 uppercase block mb-1 flex items-center gap-1"><Camera className="w-3 h-3"/> Camera</label>
                      <select 
                         value={panel.camera}
                         onChange={(e) => handleChange('camera', e.target.value)}
@@ -80,7 +88,35 @@ export const PanelCard: React.FC<PanelEditorProps> = ({
                         <option value="medium">Medium</option>
                         <option value="wide">Wide</option>
                         <option value="close-up">Close Up</option>
-                        <option value="extreme close-up">X-Close Up</option>
+                        <option value="extreme">Extreme</option>
+                    </select>
+                </div>
+            </div>
+            
+             <div className="grid grid-cols-2 gap-3">
+                <div>
+                     <label className="text-[10px] text-zinc-500 uppercase block mb-1 flex items-center gap-1"><Zap className="w-3 h-3"/> Motion</label>
+                     <select 
+                        value={panel.motion}
+                        onChange={(e) => handleChange('motion', e.target.value)}
+                        className="w-full bg-zinc-900 border border-zinc-800 rounded px-2 py-1.5 text-xs text-zinc-300"
+                    >
+                        <option value="static">Static</option>
+                        <option value="implied">Implied</option>
+                        <option value="dynamic">Dynamic</option>
+                    </select>
+                </div>
+                <div>
+                     <label className="text-[10px] text-zinc-500 uppercase block mb-1">Focus</label>
+                     <select 
+                        value={panel.focus}
+                        onChange={(e) => handleChange('focus', e.target.value)}
+                        className="w-full bg-zinc-900 border border-zinc-800 rounded px-2 py-1.5 text-xs text-zinc-300"
+                    >
+                        <option value="character">Character</option>
+                        <option value="object">Object</option>
+                        <option value="environment">Environment</option>
+                        <option value="absence">Absence</option>
                     </select>
                 </div>
             </div>
@@ -101,8 +137,8 @@ export const PanelCard: React.FC<PanelEditorProps> = ({
                         {[1, 2].map(span => (
                             <button
                                 key={span}
-                                onClick={() => handleChange('colSpan', span)}
-                                className={`flex-1 text-xs py-1 rounded ${panel.colSpan === span ? 'bg-zinc-700 text-white' : 'text-zinc-500 hover:text-zinc-300'}`}
+                                onClick={() => onUpdatePlacement(span, placement.h)}
+                                className={`flex-1 text-xs py-1 rounded ${placement.w === span ? 'bg-zinc-700 text-white' : 'text-zinc-500 hover:text-zinc-300'}`}
                             >
                                 {span}
                             </button>
@@ -115,8 +151,8 @@ export const PanelCard: React.FC<PanelEditorProps> = ({
                         {[1, 2, 3].map(span => (
                             <button
                                 key={span}
-                                onClick={() => handleChange('rowSpan', span)}
-                                className={`flex-1 text-xs py-1 rounded ${panel.rowSpan === span ? 'bg-zinc-700 text-white' : 'text-zinc-500 hover:text-zinc-300'}`}
+                                onClick={() => onUpdatePlacement(placement.w, span)}
+                                className={`flex-1 text-xs py-1 rounded ${placement.h === span ? 'bg-zinc-700 text-white' : 'text-zinc-500 hover:text-zinc-300'}`}
                             >
                                 {span}
                             </button>
@@ -127,6 +163,34 @@ export const PanelCard: React.FC<PanelEditorProps> = ({
         </div>
 
         <hr className="border-zinc-800" />
+        
+        {/* Symbolic Layer */}
+        <div className="space-y-3">
+             <label className="text-xs font-mono text-zinc-400 uppercase flex items-center gap-2">
+                 <Brain className="w-3 h-3" />
+                 Symbolic Layer
+             </label>
+             <div className="flex items-center gap-2 mb-2">
+                 <input 
+                    type="checkbox"
+                    checked={panel.symbolicLayer.present}
+                    onChange={(e) => handleSymbolicChange('present', e.target.checked)}
+                    className="accent-purple-500"
+                 />
+                 <span className="text-xs text-zinc-300">Contains Symbolism</span>
+             </div>
+             
+             {panel.symbolicLayer.present && (
+                <textarea 
+                    className="w-full bg-zinc-900 border border-zinc-800 rounded p-2 text-xs text-zinc-200 outline-none resize-none h-16"
+                    placeholder="Describe the symbolic meaning..."
+                    value={panel.symbolicLayer.notes}
+                    onChange={(e) => handleSymbolicChange('notes', e.target.value)}
+                />
+             )}
+        </div>
+
+        <hr className="border-zinc-800" />
 
         {/* Dialogue Section */}
         <div className="space-y-3">
@@ -134,16 +198,29 @@ export const PanelCard: React.FC<PanelEditorProps> = ({
                  <Type className="w-3 h-3" />
                  Lettering
              </label>
-             <select 
-                value={panel.dialogue?.type || 'none'}
-                onChange={(e) => handleDialogueChange('type', e.target.value)}
-                className="w-full bg-zinc-900 border border-zinc-800 rounded px-2 py-1.5 text-xs text-zinc-300 mb-2"
-            >
-                <option value="none">No Text</option>
-                <option value="spoken">Speech Bubble</option>
-                <option value="thought">Thought Bubble</option>
-                <option value="caption">Caption Box</option>
-            </select>
+             <div className="grid grid-cols-2 gap-2 mb-2">
+                <select 
+                    value={panel.dialogue?.type || 'none'}
+                    onChange={(e) => handleDialogueChange('type', e.target.value)}
+                    className="w-full bg-zinc-900 border border-zinc-800 rounded px-2 py-1.5 text-xs text-zinc-300"
+                >
+                    <option value="none">No Text</option>
+                    <option value="spoken">Speech Bubble</option>
+                    <option value="thought">Thought Bubble</option>
+                    <option value="caption">Caption Box</option>
+                </select>
+                <select 
+                    value={panel.dialogue?.tone || 'neutral'}
+                    onChange={(e) => handleDialogueChange('tone', e.target.value)}
+                    disabled={panel.dialogue.type === 'none'}
+                    className="w-full bg-zinc-900 border border-zinc-800 rounded px-2 py-1.5 text-xs text-zinc-300 disabled:opacity-50"
+                >
+                    <option value="neutral">Neutral</option>
+                    <option value="ironic">Ironic</option>
+                    <option value="flat">Flat</option>
+                    <option value="tense">Tense</option>
+                </select>
+             </div>
             
             {(!panel.dialogue || panel.dialogue.type !== 'none') && (
                 <textarea 

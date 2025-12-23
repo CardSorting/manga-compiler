@@ -1,5 +1,5 @@
 import React, { useState, useMemo } from 'react';
-import { Page, Panel } from '../types';
+import { Page } from '../types';
 import { Plus, Loader2, Sparkles, Layout, Eye, FileText, Download } from 'lucide-react';
 
 interface MangaPageProps {
@@ -21,8 +21,9 @@ export const MangaPage: React.FC<MangaPageProps> = ({
 
   const hasFullPage = !!page.fullPageImageUrl;
   const isGenerating = page.isGeneratingFullPage;
+  const placements = page.pageAssembly.layout.placements;
 
-  // Auto-switch to preview if generation completes and we are waiting
+  // Auto-switch to preview if generation completes
   React.useEffect(() => {
     if (hasFullPage && !isGenerating) {
         setViewMode('preview');
@@ -34,7 +35,7 @@ export const MangaPage: React.FC<MangaPageProps> = ({
     if (page.generatedAspectRatio) {
         return page.generatedAspectRatio.replace(':', ' / ');
     }
-    const totalUnits = page.panels.reduce((acc, p) => acc + (p.colSpan * p.rowSpan), 0);
+    const totalUnits = placements.reduce((acc, p) => acc + (p.w * p.h), 0);
     const estimatedHeight = Math.max(totalUnits / 2, 2); 
     const ratioVal = 2 / estimatedHeight; 
     
@@ -49,7 +50,7 @@ export const MangaPage: React.FC<MangaPageProps> = ({
         Math.abs(curr.val - ratioVal) < Math.abs(prev.val - ratioVal) ? curr : prev
     );
     return bestFit.id;
-  }, [page.panels, page.generatedAspectRatio]);
+  }, [placements, page.generatedAspectRatio]);
 
   const handleDownload = () => {
     if (page.fullPageImageUrl) {
@@ -128,26 +129,29 @@ export const MangaPage: React.FC<MangaPageProps> = ({
                      
                      {/* Overlay Text Bubbles */}
                      <div className="absolute inset-0 p-[2rem] grid grid-cols-2 gap-3 content-start auto-rows-min pointer-events-none">
-                        {page.panels.map((panel) => (
-                             <div 
-                                key={`overlay-${panel.panelId}`}
-                                style={{
-                                    gridColumn: `span ${panel.colSpan || 1}`,
-                                    gridRow: `span ${panel.rowSpan || 1}`,
-                                    minHeight: '150px'
-                                }}
-                                className="relative"
-                             >
-                                {panel.dialogue && panel.dialogue.text && panel.dialogue.type !== 'none' && (
-                                    <div className={`
-                                        absolute z-20 bg-white border-2 border-black p-2 text-[10px] font-medium leading-tight text-center shadow-lg max-w-[90%]
-                                        ${panel.dialogue.type === 'caption' ? 'bottom-2 left-2 right-2 border-2 bg-white text-left px-3 py-2' : 'rounded-[50%] top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 px-4 py-3'}
-                                    `}>
-                                        {panel.dialogue.text}
-                                    </div>
-                                )}
-                             </div>
-                        ))}
+                        {page.panels.map((panel) => {
+                             const placement = placements.find(p => p.panelId === panel.panelId) || { w: 1, h: 1 };
+                             return (
+                                 <div 
+                                    key={`overlay-${panel.panelId}`}
+                                    style={{
+                                        gridColumn: `span ${placement.w}`,
+                                        gridRow: `span ${placement.h}`,
+                                        minHeight: '150px'
+                                    }}
+                                    className="relative"
+                                 >
+                                    {panel.dialogue && panel.dialogue.text && panel.dialogue.type !== 'none' && (
+                                        <div className={`
+                                            absolute z-20 bg-white border-2 border-black p-2 text-[10px] font-medium leading-tight text-center shadow-lg max-w-[90%]
+                                            ${panel.dialogue.type === 'caption' ? 'bottom-2 left-2 right-2 border-2 bg-white text-left px-3 py-2' : 'rounded-[50%] top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 px-4 py-3'}
+                                        `}>
+                                            {panel.dialogue.text}
+                                        </div>
+                                    )}
+                                 </div>
+                             );
+                        })}
                      </div>
 
                      {isGenerating && (
@@ -163,58 +167,61 @@ export const MangaPage: React.FC<MangaPageProps> = ({
             <div 
                 className={`grid grid-cols-2 gap-3 w-full h-full content-start auto-rows-min ${viewMode === 'preview' ? 'hidden' : ''}`}
             >
-                {page.panels.map((panel, idx) => (
-                    <div 
-                        key={panel.panelId}
-                        onClick={() => onSelectPanel(panel.panelId)}
-                        className={`
-                            relative border-2 transition-all cursor-pointer group overflow-hidden bg-gray-50 flex flex-col p-3
-                            ${selectedPanelId === panel.panelId ? 'border-purple-600 ring-2 ring-purple-600/20 z-10' : 'border-black hover:border-gray-600'}
-                        `}
-                        style={{
-                            gridColumn: `span ${panel.colSpan || 1}`,
-                            gridRow: `span ${panel.rowSpan || 1}`,
-                            minHeight: '150px'
-                        }}
-                    >
-                        <div className="flex justify-between items-start mb-2">
-                            <span className="text-[10px] font-mono font-bold uppercase bg-black text-white px-1.5 py-0.5">
-                                Panel {idx + 1}
-                            </span>
-                            <span className="text-[9px] font-mono text-gray-500 uppercase">
-                                {panel.camera} • {panel.panelType}
-                            </span>
-                        </div>
-                        
-                        <div className="flex-1 overflow-hidden relative">
-                            {panel.visualDescription ? (
-                                <p className="text-[10px] text-gray-800 leading-snug font-serif italic">
-                                    "{panel.visualDescription}"
-                                </p>
-                            ) : (
-                                <div className="flex flex-col items-center justify-center h-full text-gray-300">
-                                    <FileText className="w-6 h-6 mb-1" />
-                                    <span className="text-[9px]">Empty Description</span>
+                {page.panels.map((panel, idx) => {
+                    const placement = placements.find(p => p.panelId === panel.panelId) || { w: 1, h: 1 };
+                    return (
+                        <div 
+                            key={panel.panelId}
+                            onClick={() => onSelectPanel(panel.panelId)}
+                            className={`
+                                relative border-2 transition-all cursor-pointer group overflow-hidden bg-gray-50 flex flex-col p-3
+                                ${selectedPanelId === panel.panelId ? 'border-purple-600 ring-2 ring-purple-600/20 z-10' : 'border-black hover:border-gray-600'}
+                            `}
+                            style={{
+                                gridColumn: `span ${placement.w}`,
+                                gridRow: `span ${placement.h}`,
+                                minHeight: '150px'
+                            }}
+                        >
+                            <div className="flex justify-between items-start mb-2">
+                                <span className="text-[10px] font-mono font-bold uppercase bg-black text-white px-1.5 py-0.5">
+                                    Panel {idx + 1}
+                                </span>
+                                <span className="text-[9px] font-mono text-gray-500 uppercase">
+                                    {panel.camera} • {panel.panelType}
+                                </span>
+                            </div>
+                            
+                            <div className="flex-1 overflow-hidden relative">
+                                {panel.visualDescription ? (
+                                    <p className="text-[10px] text-gray-800 leading-snug font-serif italic">
+                                        "{panel.visualDescription}"
+                                    </p>
+                                ) : (
+                                    <div className="flex flex-col items-center justify-center h-full text-gray-300">
+                                        <FileText className="w-6 h-6 mb-1" />
+                                        <span className="text-[9px]">Empty Description</span>
+                                    </div>
+                                )}
+                            </div>
+
+                            {/* Dialogue Preview in Wireframe */}
+                            {panel.dialogue && panel.dialogue.text && panel.dialogue.type !== 'none' && (
+                                <div className={`
+                                    mt-2 border border-gray-300 bg-white p-1.5 text-[9px] text-gray-600 leading-tight
+                                    ${panel.dialogue.type === 'thought' ? 'border-dashed' : ''}
+                                    ${panel.dialogue.type === 'caption' ? 'bg-gray-100 border-none' : ''}
+                                `}>
+                                    <span className="font-bold text-[8px] uppercase text-gray-400 block mb-0.5">{panel.dialogue.type}</span>
+                                    {panel.dialogue.text}
                                 </div>
                             )}
+                            
+                            {/* Selection Indicator Overlay */}
+                            <div className={`absolute inset-0 bg-purple-500/5 pointer-events-none transition-opacity ${selectedPanelId === panel.panelId ? 'opacity-100' : 'opacity-0'}`} />
                         </div>
-
-                        {/* Dialogue Preview in Wireframe */}
-                        {panel.dialogue && panel.dialogue.text && panel.dialogue.type !== 'none' && (
-                            <div className={`
-                                mt-2 border border-gray-300 bg-white p-1.5 text-[9px] text-gray-600 leading-tight
-                                ${panel.dialogue.type === 'thought' ? 'border-dashed' : ''}
-                                ${panel.dialogue.type === 'caption' ? 'bg-gray-100 border-none' : ''}
-                            `}>
-                                <span className="font-bold text-[8px] uppercase text-gray-400 block mb-0.5">{panel.dialogue.type}</span>
-                                {panel.dialogue.text}
-                            </div>
-                        )}
-                        
-                        {/* Selection Indicator Overlay */}
-                        <div className={`absolute inset-0 bg-purple-500/5 pointer-events-none transition-opacity ${selectedPanelId === panel.panelId ? 'opacity-100' : 'opacity-0'}`} />
-                    </div>
-                ))}
+                    );
+                })}
 
                 {/* Add Panel Placeholder */}
                 <button 

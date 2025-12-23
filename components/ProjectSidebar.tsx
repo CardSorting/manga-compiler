@@ -70,12 +70,32 @@ export const ProjectSidebar: React.FC<ProjectSidebarProps> = ({ project, setProj
       const newChapter: Chapter = {
           id: `chap-${Date.now()}`,
           title: "New Chapter",
+          chapterAssertion: {
+            claim: "New chapter claim",
+            relationshipToMainAssertion: "Supporting"
+          },
           pages: [
             {
                 pageNumber: 1,
+                pageType: 'composite',
                 pageIntent: "Start",
-                layout: { panelCount: 1, composition: "grid" },
-                panels: []
+                panels: [],
+                pageAssembly: {
+                    mode: 'merge',
+                    canvas: {
+                        aspectRatio: 'B5_manga',
+                        bleed: '3mm'
+                    },
+                    readingOrder: [],
+                    layout: {
+                        grid: {
+                            columns: 2,
+                            rows: 3,
+                            flow: 'right-to-left, top-to-bottom'
+                        },
+                        placements: []
+                    }
+                }
             }
           ]
       };

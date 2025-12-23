@@ -1,16 +1,12 @@
 import { GoogleGenAI } from "@google/genai";
-import { Panel, VisualTone, Character, Page } from "../types";
+import { Page, VisualTone, Character, Placement, Assertion } from "../types";
 
-// Calculates the closest supported aspect ratio based on the grid layout
-const calculateBestPageRatio = (panels: Panel[]): string => {
-    // Grid is 2 columns wide.
+// Calculates the closest supported aspect ratio based on the layout placements
+const calculateBestPageRatio = (placements: Placement[]): string => {
     // Calculate total grid units consumed
-    const totalUnits = panels.reduce((acc, p) => acc + (p.colSpan * p.rowSpan), 0);
+    const totalUnits = placements.reduce((acc, p) => acc + (p.w * p.h), 0);
     
-    // Width is fixed at 2 units.
-    // Estimated Height = Total Units / 2.
-    // Ratio = Width / Height = 2 / (Total Units / 2) = 4 / Total Units.
-    
+    // Width is fixed at 2 units (standard grid assumption for calculation).
     const calculatedRatio = 4 / Math.max(totalUnits, 1);
     
     const supportedRatios = [
@@ -32,26 +28,40 @@ const calculateBestPageRatio = (panels: Panel[]): string => {
 export const generateMangaPage = async (
   page: Page,
   tone: VisualTone,
-  characters: Character[]
+  characters: Character[],
+  projectAssertion?: Assertion
 ): Promise<{ imageUrl: string; aspectRatio: string } | null> => {
   try {
     const ai = new GoogleGenAI({ apiKey: process.env.API_KEY });
+    const placements = page.pageAssembly.layout.placements;
+    const targetAspectRatio = calculateBestPageRatio(placements);
 
-    // 1. Determine Aspect Ratio
-    const targetAspectRatio = calculateBestPageRatio(page.panels);
-
-    // 2. Construct Context
+    // Context Construction
     const characterContext = characters
       .map(c => `CHARACTER "${c.name}" (${c.visualProfile.ageAppearance}): ${c.visualProfile.features}. ${c.visualProfile.styleNotes}`)
       .join('\n\n');
 
     let layoutDescription = `A manga page with ${page.panels.length} panels.\n`;
+    
     page.panels.forEach((p, i) => {
-       layoutDescription += `PANEL ${i + 1} (Size: ${p.colSpan === 2 ? 'Full Width' : 'Half Width'}, Height: ${p.rowSpan} units): ${p.visualDescription}. Camera: ${p.camera}.\n`;
+       const placement = placements.find(pl => pl.panelId === p.panelId);
+       const sizeDesc = placement ? `(Width: ${placement.w === 2 ? 'Full Width' : 'Half Width'}, Height: ${placement.h} units)` : '';
+       
+       let panelPrompt = `PANEL ${i + 1} ${sizeDesc}: ${p.visualDescription}.\n`;
+       panelPrompt += `   - Camera: ${p.camera}, Motion: ${p.motion}\n`;
+       if (p.symbolicLayer.present) {
+           panelPrompt += `   - SYMBOLIC MEANING: ${p.symbolicLayer.notes}\n`;
+       }
+       layoutDescription += panelPrompt;
     });
+
+    const assertionContext = projectAssertion ? `CORE THEME: ${projectAssertion.claim} (Scope: ${projectAssertion.scope})` : '';
 
     const fullPrompt = `
       Draw a complete, professional manga page.
+      
+      ${assertionContext}
+      PAGE INTENT: ${page.pageIntent}
       
       ART STYLE:
       - Technique: ${tone.linework} linework with ${tone.shading} shading.
@@ -66,7 +76,7 @@ export const generateMangaPage = async (
       
       INSTRUCTIONS:
       - The page aspect ratio is ${targetAspectRatio}. STRICTLY adhere to this shape.
-      - Draw the panel borders explicitly to match the layout description.
+      - Draw the panel borders explicitly.
       - Ensure characters look identical in every panel.
       - Do NOT add text bubbles.
     `;

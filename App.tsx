@@ -1,6 +1,6 @@
-import React, { useState, useRef } from 'react';
+import React, { useState } from 'react';
 import { ProjectSidebar } from './components/ProjectSidebar';
-import { PanelCard } from './components/PanelCard'; // This is now the editor
+import { PanelCard } from './components/PanelCard';
 import { MangaPage } from './components/MangaPage';
 import { ApiKeySelector } from './components/ApiKeySelector';
 import { INITIAL_PROJECT } from './constants';
@@ -28,6 +28,7 @@ const App = () => {
   const currentPage = currentChapter.pages[safePageIndex] || currentChapter.pages[0];
 
   const activePanel = currentPage.panels.find(p => p.panelId === selectedPanelId);
+  const activePlacement = currentPage.pageAssembly.layout.placements.find(p => p.panelId === selectedPanelId);
 
   // Handlers
   const handlePanelUpdate = (updatedPanel: Panel) => {
@@ -41,21 +42,61 @@ const App = () => {
     updateChapterPages(updatedPages);
   };
 
+  const handlePlacementUpdate = (w: number, h: number) => {
+    if (!selectedPanelId) return;
+    const updatedPages = currentChapter.pages.map(p => {
+      if (p.pageNumber !== currentPage.pageNumber) return p;
+      return {
+        ...p,
+        pageAssembly: {
+            ...p.pageAssembly,
+            layout: {
+                ...p.pageAssembly.layout,
+                placements: p.pageAssembly.layout.placements.map(pl => 
+                    pl.panelId === selectedPanelId ? { ...pl, w, h } : pl
+                )
+            }
+        }
+      };
+    });
+    updateChapterPages(updatedPages);
+  };
+
   const addPanel = () => {
+    const newId = `p-${Date.now()}`;
     const newPanel: Panel = {
-      panelId: `p-${Date.now()}`,
+      panelId: newId,
       panelType: 'action',
       visualDescription: "",
       camera: "medium",
       focus: "character",
-      aspectRatio: "1:1",
-      colSpan: 1,
-      rowSpan: 1
+      motion: "static",
+      dialogue: { type: "none", text: "", tone: "neutral" },
+      symbolicLayer: { present: false, notes: "" }
+    };
+
+    const newPlacement = {
+        panelId: newId,
+        x: 1, // Logic to find next available slot could go here
+        y: 1,
+        w: 1,
+        h: 1
     };
     
     const updatedPages = currentChapter.pages.map(p => {
       if (p.pageNumber !== currentPage.pageNumber) return p;
-      return { ...p, panels: [...p.panels, newPanel] };
+      return { 
+          ...p, 
+          panels: [...p.panels, newPanel],
+          pageAssembly: {
+              ...p.pageAssembly,
+              readingOrder: [...p.pageAssembly.readingOrder, newId],
+              layout: {
+                  ...p.pageAssembly.layout,
+                  placements: [...p.pageAssembly.layout.placements, newPlacement]
+              }
+          }
+      };
     });
     
     updateChapterPages(updatedPages);
@@ -65,7 +106,18 @@ const App = () => {
   const deletePanel = (panelId: string) => {
     const updatedPages = currentChapter.pages.map(p => {
         if (p.pageNumber !== currentPage.pageNumber) return p;
-        return { ...p, panels: p.panels.filter(pan => pan.panelId !== panelId) };
+        return { 
+            ...p, 
+            panels: p.panels.filter(pan => pan.panelId !== panelId),
+            pageAssembly: {
+                ...p.pageAssembly,
+                readingOrder: p.pageAssembly.readingOrder.filter(id => id !== panelId),
+                layout: {
+                    ...p.pageAssembly.layout,
+                    placements: p.pageAssembly.layout.placements.filter(pl => pl.panelId !== panelId)
+                }
+            }
+        };
       });
       updateChapterPages(updatedPages);
       if (selectedPanelId === panelId) setSelectedPanelId(null);
@@ -79,7 +131,6 @@ const App = () => {
 
   // Full Page Generation Handler
   const handleGeneratePage = async () => {
-    // Set loading state
     const loadingPages = currentChapter.pages.map(p => 
         p.pageNumber === currentPage.pageNumber ? { ...p, isGeneratingFullPage: true } : p
     );
@@ -89,7 +140,8 @@ const App = () => {
         const result = await generateMangaPage(
             currentPage, 
             project.metadata.visualTone, 
-            project.characters
+            project.characters,
+            project.assertion
         );
 
         if (result) {
@@ -103,7 +155,6 @@ const App = () => {
             );
             updateChapterPages(successPages);
         } else {
-             // Handle empty response
              const failPages = currentChapter.pages.map(p => 
                 p.pageNumber === currentPage.pageNumber ? { ...p, isGeneratingFullPage: false } : p
             );
@@ -128,9 +179,15 @@ const App = () => {
           const newPageNum = currentChapter.pages.length + 1;
           const newPage: Page = {
               pageNumber: newPageNum,
+              pageType: 'composite',
               pageIntent: "Continuation",
-              layout: { panelCount: 1, composition: "asymmetrical" },
-              panels: []
+              panels: [],
+              pageAssembly: {
+                  mode: 'merge',
+                  canvas: { aspectRatio: "B5_manga", bleed: '3mm' },
+                  readingOrder: [],
+                  layout: { grid: { columns: 2, rows: 3, flow: 'RTL' }, placements: [] }
+              }
           };
           const updatedPages = [...currentChapter.pages, newPage];
           updateChapterPages(updatedPages);
@@ -151,56 +208,38 @@ const App = () => {
       try {
           const importedData = JSON.parse(importText);
           
-          // Helper to normalize panels with defaults
-          const normalizePanels = (panels: any[]) => {
-              return panels.map((p: any) => ({
-                  ...p,
-                  colSpan: p.colSpan || 1,
-                  rowSpan: p.rowSpan || 1,
-                  aspectRatio: p.aspectRatio || "1:1",
-                  camera: p.camera || "medium",
-                  panelType: p.panelType || "action",
-                  dialogue: p.dialogue ? {
-                      type: p.dialogue.type || 'none',
-                      text: p.dialogue.text || '',
-                      tone: p.dialogue.tone
-                  } : undefined
-              }));
-          };
-
-          // Helper to normalize pages
-          const normalizePages = (pages: any[]) => {
-              return pages.map((p: any) => ({
-                  ...p,
-                  panels: normalizePanels(p.panels || [])
-              }));
-          };
-
-          // Helper to normalize chapters
-          const normalizeChapters = (chapters: any[]) => {
-              return chapters.map((c: any) => ({
-                  ...c,
-                  pages: normalizePages(c.pages || [])
-              }));
-          };
-
-          const importedChapters = normalizeChapters(importedData.chapters || []);
-          
-          if (!importedChapters.length) {
-              throw new Error("No chapters found in JSON");
-          }
-
-          const firstChapterId = importedChapters[0].id;
-          const firstPageNum = importedChapters[0].pages?.[0]?.pageNumber || 1;
-
+          // Basic normalization to ensure structure exists
           const safeProject: MangaProject = {
               ...INITIAL_PROJECT,
               ...importedData,
               metadata: { ...INITIAL_PROJECT.metadata, ...(importedData.metadata || {}) },
-              chapters: importedChapters,
-              activeChapterId: firstChapterId,
-              activePageNumber: firstPageNum
+              chapters: (importedData.chapters || []).map((c: any) => ({
+                  ...c,
+                  pages: (c.pages || []).map((p: any) => ({
+                      ...p,
+                      // Ensure assembly exists if importing old format
+                      pageAssembly: p.pageAssembly || {
+                          mode: 'merge',
+                          canvas: { aspectRatio: 'B5_manga', bleed: '3mm' },
+                          readingOrder: p.panels.map((pan: any) => pan.panelId),
+                          layout: {
+                              grid: { columns: 2, rows: 3, flow: 'RTL' },
+                              placements: p.panels.map((pan: any) => ({
+                                  panelId: pan.panelId,
+                                  w: pan.colSpan || 1,
+                                  h: pan.rowSpan || 1,
+                                  x: 1, y: 1
+                              }))
+                          }
+                      }
+                  }))
+              }))
           };
+
+          if (safeProject.chapters.length > 0) {
+             safeProject.activeChapterId = safeProject.chapters[0].id;
+             safeProject.activePageNumber = safeProject.chapters[0].pages[0]?.pageNumber || 1;
+          }
           
           setProject(safeProject);
           setShowImportModal(false);
@@ -299,10 +338,12 @@ const App = () => {
           {activePanel ? (
               <PanelCard 
                   panel={activePanel}
+                  placement={activePlacement}
                   index={currentPage.panels.findIndex(p => p.panelId === activePanel.panelId)}
                   visualTone={project.metadata.visualTone}
                   characters={project.characters}
                   onUpdate={handlePanelUpdate}
+                  onUpdatePlacement={handlePlacementUpdate}
                   onDelete={() => deletePanel(activePanel.panelId)}
               />
           ) : (
